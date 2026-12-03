@@ -15,8 +15,8 @@ const CANDIDATES: Candidate[] = [
     line: "I checked my warranty: it covers spinning, humming and the little orange light, and nowhere does it promise the soup comes along for the ride.",
   },
   {
-    angle: "proud appliance voice",
-    line: "I did everything I know how to do, light on, fan humming, plate spinning like a record, and the soup just sat there refusing to join in.",
+    angle: "absurd concrete comparison",
+    line: "I ran it ninety seconds at full power with the plate spinning the whole time, and the soup came out cold enough to be a salad.",
   },
   {
     angle: "deadpan understatement",
@@ -31,17 +31,29 @@ const CANDIDATES: Candidate[] = [
     line: "I think the soup was already cold when it walked in; I am a microwave, not a time machine, and I cannot reheat a decision you made at the store.",
   },
   {
-    angle: "self-deprecating deadpan",
-    line: "Two minutes, full power, plate going in circles, and the only thing that got genuinely hot in here was my little light.",
+    angle: "corporate deliverables",
+    line: "The plate is warm, the fan is running, the light is on; as far as I can tell, all my deliverables for the evening have been met.",
   },
 ];
 
 const SPECIFIC = /\b\d+\s?(seconds?|minutes?|degrees?)\b|\b(degrees|seconds?|minutes?|plate|turntable|soup|lasagna|bowl|fan|light|kitchen|warranty)\b/i;
-const TWIST_TAIL = /\b(assumed|technically|optional|decorative|along for the ride|refusing|paperwork|warmest|the only thing|reheat a decision|not a time machine)\b/i;
+const TWIST_TAIL = /\b(assumed|technically|optional|decorative|along for the ride|refusing|paperwork|warmest|the only thing|reheat a decision|not a time machine|deliverables|enough to be)\b/i;
+const COMPARISON = /\b(enough to be|like it was|as if|like a)\b/i;
 const DEADPAN = /\b(technically|lovely|assumed|strictly|no idea|my part|did everything|honestly)\b/i;
 const GENERIC = /\b(sorry|tired|busy|oops)\b/i;
 const FORBIDDEN = /#|\[|\]|\*|\b(sighs|pause|beat)\b/i;
 const EMOJI = /\p{Extended_Pictographic}/u;
+
+function repeatedWords(line: string): number {
+  const words = line.toLowerCase().match(/[a-z]{5,}/g) ?? [];
+  const seen = new Set<string>();
+  let repeats = 0;
+  for (const w of words) {
+    if (seen.has(w)) repeats++;
+    seen.add(w);
+  }
+  return repeats;
+}
 
 function score(line: string): number {
   let s = 0;
@@ -50,12 +62,14 @@ function score(line: string): number {
   // Voice, detail, punch, straight face.
   if (/\bI\b/.test(line)) s += 3;
   else s -= 6;
-  if (SPECIFIC.test(line)) s += 2;
+  if (SPECIFIC.test(line)) s += 3;
   const tail = line.split(/[,;:—–]/).pop() ?? line;
-  if (TWIST_TAIL.test(tail)) s += 2;
+  if (TWIST_TAIL.test(tail)) s += 4;
+  if (COMPARISON.test(line)) s += 1;
   if (DEADPAN.test(line)) s += 2;
 
-  // Shape and hygiene.
+  // Shape and hygiene: padding and second sentences cost more than a clean punch.
+  s -= Math.min(repeatedWords(line), 2);
   const extraSentences = (line.match(/[.!?]\s+[A-Z]/g) ?? []).length;
   s -= 4 * extraSentences;
   if (GENERIC.test(line) && !/\d/.test(line)) s -= 3;
