@@ -19,8 +19,12 @@ const CANDIDATES: Candidate[] = [
     line: "I ran it ninety seconds at full power with the plate spinning the whole time, and the soup came out cold enough to be a salad.",
   },
   {
-    angle: "deadpan understatement",
-    line: "The plate came out at a lovely sixty-two degrees; I honestly assumed the food was decorative.",
+    angle: "owned failure, spinning as the joke",
+    line: "I kept the plate spinning for two minutes and skipped the heating, which I now understand was the actual job.",
+  },
+  {
+    angle: "deadpan bureaucracy",
+    line: "According to my manual, heating is item one on the list of things I am supposed to do, and I would rather not discuss how item one went.",
   },
   {
     angle: "passenger twist",
@@ -37,12 +41,23 @@ const CANDIDATES: Candidate[] = [
 ];
 
 const SPECIFIC = /\b\d+\s?(seconds?|minutes?|degrees?)\b|\b(degrees|seconds?|minutes?|plate|turntable|soup|lasagna|bowl|fan|light|kitchen|warranty)\b/i;
-const TWIST_TAIL = /\b(assumed|technically|optional|decorative|along for the ride|refusing|paperwork|warmest|the only thing|reheat a decision|not a time machine|deliverables|enough to be)\b/i;
+const TWIST_TAIL = /\b(assumed|technically|optional|decorative|along for the ride|refusing|paperwork|warmest|the only thing|reheat a decision|not a time machine|deliverables|enough to be|actual job|whole point)\b/i;
 const COMPARISON = /\b(enough to be|like it was|as if|like a)\b/i;
 const DEADPAN = /\b(technically|lovely|assumed|strictly|no idea|my part|did everything|honestly)\b/i;
+const HEAT = /\b(heat|heats|heating|heated|warm|warms|warming|warmed|reheat|reheats|reheating)\b/i;
+const ADMISSION = /\b(skipped|forgot|never|didn't|couldn't|failed|missed)\b/i;
+const DEGREES = /\b(\d{2,3})\s*(?:°|degrees?\b)/gi;
 const GENERIC = /\b(sorry|tired|busy|oops)\b/i;
 const FORBIDDEN = /#|\[|\]|\*|\b(sighs|pause|beat)\b/i;
 const EMOJI = /\p{Extended_Pictographic}/u;
+
+// A plate claimed to be above 40 degrees while the food is cold undermines the excuse.
+// shortcut: only digit temperatures are caught, extend the parser if spelled-out numbers return.
+function contradictsItself(line: string): boolean {
+  if (!/\b(plate|food|soup|bowl|meal)\b/i.test(line)) return false;
+  if (!/\b(cold|chilled|frozen|cool)\b/i.test(line)) return false;
+  return [...line.matchAll(DEGREES)].some((m) => Number(m[1]) > 40);
+}
 
 function repeatedWords(line: string): number {
   const words = line.toLowerCase().match(/[a-z]{5,}/g) ?? [];
@@ -59,9 +74,15 @@ function score(line: string): number {
   let s = 0;
   const bytes = Buffer.byteLength(line, "utf8");
 
-  // Voice, detail, punch, straight face.
-  if (/\bI\b/.test(line)) s += 3;
+  // Voice: the appliance talking about itself, and naming the heat it failed to deliver.
+  const selfRefs = new Set(
+    [...line.matchAll(/\b(I|my|me)\b/gi)].map((m) => m[1].toLowerCase()),
+  );
+  if (selfRefs.size) s += 5;
   else s -= 6;
+  if (selfRefs.size > 1) s += 2;
+  if (HEAT.test(line)) s += 3;
+  if (HEAT.test(line) && ADMISSION.test(line)) s += 2;
   if (SPECIFIC.test(line)) s += 3;
   const tail = line.split(/[,;:—–]/).pop() ?? line;
   if (TWIST_TAIL.test(tail)) s += 4;
@@ -73,6 +94,7 @@ function score(line: string): number {
   const extraSentences = (line.match(/[.!?]\s+[A-Z]/g) ?? []).length;
   s -= 4 * extraSentences;
   if (GENERIC.test(line) && !/\d/.test(line)) s -= 3;
+  if (contradictsItself(line)) s -= 6;
   if (FORBIDDEN.test(line)) s -= 5;
   if (bytes > 280) s -= 50;
 
@@ -90,6 +112,12 @@ if (bytes < 1 || bytes > 280) throw new Error(`byte gate failed: ${bytes}`);
 if (/[\r\n]/.test(winner.line)) throw new Error("entry must be a single line");
 if (EMOJI.test(winner.line)) throw new Error("entry must not contain emoji");
 if (/^["'“”‘’]/.test(winner.line)) throw new Error("entry must not be wrapped in quotes");
+
+// Self-check: the new contradiction branch must actually fire on a warm-plate claim.
+const bad = "I had the plate at 160 degrees and the soup is cold.";
+if (!contradictsItself(bad)) throw new Error("contradiction detector failed");
+if (contradictsItself(winner.line)) throw new Error("winner contradicts itself");
+if (score(bad) >= score(winner.line)) throw new Error("contradiction not penalised enough");
 
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
 mkdirSync(outDir, { recursive: true });
